@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #0f172a;
+  --bg-secondary: #111f3d;
+  --panel: #12213e;
+  --accent: #06b6d4;
+  --accent-soft: #22d3ee;
+  --text-main: #ffffff;
+  --text-muted: #94a3b8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: radial-gradient(circle at 10% 10%, #173165 0%, #0f172a 45%), linear-gradient(180deg, #0f172a 0%, #08101f 100%);
+  color: var(--text-main);
+  font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.health-card {
+  background: linear-gradient(160deg, rgba(6, 182, 212, 0.09), rgba(15, 23, 42, 0.95));
+  border: 1px solid rgba(34, 211, 238, 0.2);
+  backdrop-filter: blur(4px);
+}
