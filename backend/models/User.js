@@ -82,6 +82,40 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // ─── Patient Health Card Fields (for Rural Healthcare Mode) ────────────────
+    bloodGroup: {
+      type: String,
+      enum: ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', ''],
+      default: '',
+    },
+    dateOfBirth: {
+      type: Date,
+    },
+    emergencyContact: {
+      name: { type: String, trim: true },
+      phone: { type: String, trim: true },
+      relation: { type: String, trim: true },
+    },
+    allergies: [{
+      type: String,
+      trim: true,
+    }],
+    chronicConditions: [{
+      type: String,
+      trim: true,
+    }],
+    healthCardLastUpdated: {
+      type: Date,
+    },
+    // ─── SMS Notification Preferences ──────────────────────────────────────────
+    smsPreferences: {
+      smsEnabled: { type: Boolean, default: true },
+      phoneVerified: { type: Boolean, default: false },
+      criticalAlerts: { type: Boolean, default: true },
+      reportUpload: { type: Boolean, default: true },
+      followUpReminders: { type: Boolean, default: true },
+      insuranceUpdates: { type: Boolean, default: true },
+    },
   },
   {
     timestamps: true, // Adds createdAt + updatedAt automatically

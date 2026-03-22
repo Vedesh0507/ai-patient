@@ -2,6 +2,7 @@ const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
 const nodemailer = require('nodemailer');
 const User = require('../models/User');
+const { sendOTPSMS } = require('../utils/smsService');
 
 // ─── Helper: Generate JWT ─────────────────────────────────────────────────────
 const generateToken = (id, role) => {
@@ -112,6 +113,13 @@ const register = async (req, res) => {
       // Continue — user registered but OTP email failed
     }
 
+    // Also send OTP via SMS as backup if phone is provided
+    if (phone) {
+      sendOTPSMS(phone, otpCode).catch((err) => {
+        console.error('OTP SMS send failed:', err);
+      });
+    }
+
     const token = generateToken(user._id, user.role);
 
     return res.status(201).json({
@@ -210,6 +218,11 @@ const resendOTP = async (req, res) => {
 
     await sendOTPEmail(user.email, user.name, otpCode);
 
+    // Also send OTP via SMS as backup if phone is available
+    if (user.phone) {
+      sendOTPSMS(user.phone, otpCode).catch(() => {});
+    }
+
     return res.status(200).json({ message: 'A new OTP has been sent to your email.' });
   } catch (error) {
     console.error('Resend OTP error:', error);
@@ -251,6 +264,11 @@ const login = async (req, res) => {
       try {
         await sendOTPEmail(user.email, user.name, otpCode);
       } catch (_) {}
+
+      // Also send OTP via SMS as backup if phone is available
+      if (user.phone) {
+        sendOTPSMS(user.phone, otpCode).catch(() => {});
+      }
 
       return res.status(403).json({
         message: 'Email not verified. A new OTP has been sent to your email.',

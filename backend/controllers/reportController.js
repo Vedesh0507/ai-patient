@@ -1,8 +1,12 @@
-const twilio = require('twilio');
 const LabReport = require('../models/LabReport');
 const User = require('../models/User');
 const LabTechNotification = require('../models/LabTechNotification');
 const { analyzeLabReportWithClaude } = require('./aiController');
+const {
+  sendCriticalAlert,
+  sendReportUploadNotification,
+  isSmsEnabledFor,
+} = require('../utils/smsService');
 
 const REPORT_TYPE_MAP = {
   'Blood Test': 'Blood Test',
@@ -45,31 +49,12 @@ const createNotification = async ({ labTechId, patientId, reportId, type, title,
   });
 };
 
-const sendCriticalSms = async ({ phone, patientName, healthId, reportType, riskScore }) => {
-  const sid = process.env.TWILIO_ACCOUNT_SID;
-  const token = process.env.TWILIO_AUTH_TOKEN;
-  const from = process.env.TWILIO_PHONE || process.env.TWILIO_PHONE_NUMBER;
-
-  if (!sid || !token || !from || sid.includes('your_') || token.includes('your_')) {
-    return false;
-  }
-
-  const client = twilio(sid, token);
-  await client.messages.create({
-    body: `Critical health alert for ${patientName} (${healthId}). ${reportType} AI risk score: ${riskScore}. Please review urgently.`,
-    from,
-    to: `+91${phone}`,
-  });
-
-  return true;
-};
-
 const triggerPostUploadAutomation = async (report, patient, labTech) => {
   try {
     const resolvedPatient =
       patient && patient.phone != null
         ? patient
-        : await User.findById(report.patientId).select('name healthId phone');
+        : await User.findById(report.patientId).select('name healthId phone smsPreferences');
 
     const resolvedLabTech =
       labTech && labTech._id
@@ -77,6 +62,14 @@ const triggerPostUploadAutomation = async (report, patient, labTech) => {
         : await User.findById(report.labTechId).select('_id name');
 
     if (!resolvedPatient || !resolvedLabTech) return;
+
+    // Send report upload notification SMS
+    if (isSmsEnabledFor(resolvedPatient, 'upload')) {
+      const uploadSmsResult = await sendReportUploadNotification(resolvedPatient);
+      if (uploadSmsResult.success) {
+        console.log(`[SMS] Upload notification sent to ${resolvedPatient.name}`);
+      }
+    }
 
     const { report: analyzedReport } = await analyzeLabReportWithClaude(report._id);
 
@@ -104,19 +97,28 @@ const triggerPostUploadAutomation = async (report, patient, labTech) => {
         metadata: { hasCriticalInput, riskScore: analyzedReport.aiAnalysis?.healthRiskScore || null },
       });
 
-      const smsSent = await sendCriticalSms({
-        phone: resolvedPatient.phone,
-        patientName: resolvedPatient.name,
-        healthId: resolvedPatient.healthId,
-        reportType: report.reportType,
-        riskScore: analyzedReport.aiAnalysis?.healthRiskScore || 'N/A',
-      }).catch(() => false);
+      // Send critical alert SMS if enabled
+      if (isSmsEnabledFor(resolvedPatient, 'critical')) {
+        // Gather abnormal values for SMS
+        const abnormalValues = report.values
+          .filter((v) => v.status === 'critical' || v.status === 'high' || v.status === 'low')
+          .map((v) => ({
+            parameter: v.parameter,
+            value: v.value,
+            unit: v.unit,
+            status: v.status,
+          }));
 
-      if (smsSent) {
-        await LabReport.findByIdAndUpdate(report._id, { smsAlertSent: true });
+        const criticalSmsResult = await sendCriticalAlert(resolvedPatient, abnormalValues);
+
+        if (criticalSmsResult.success) {
+          await LabReport.findByIdAndUpdate(report._id, { smsAlertSent: true });
+          console.log(`[SMS] Critical alert sent to ${resolvedPatient.name}`);
+        }
       }
     }
   } catch (err) {
+    console.error('triggerPostUploadAutomation error:', err);
     await LabReport.findByIdAndUpdate(report._id, { analysisStatus: 'failed' });
   }
 };

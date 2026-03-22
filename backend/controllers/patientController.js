@@ -2,6 +2,7 @@ const User = require('../models/User');
 const LabReport = require('../models/LabReport');
 const DoctorAccess = require('../models/DoctorAccess');
 const AccessRequest = require('../models/AccessRequest');
+const { sendOTPSMS } = require('../utils/smsService');
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 // @route   GET /api/patient/dashboard
@@ -209,6 +210,238 @@ const rejectAccessRequest = async (req, res) => {
   }
 };
 
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// @route   GET /api/patient/health-card
+// @desc    Get patient health card data for QR code generation
+// @access  Private (patient only)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const getHealthCardData = async (req, res) => {
+  try {
+    const patient = await User.findById(req.user._id).select(
+      'name healthId bloodGroup dateOfBirth emergencyContact allergies chronicConditions healthCardLastUpdated phone'
+    );
+
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient not found.' });
+    }
+
+    return res.json({
+      healthCard: {
+        name: patient.name,
+        healthId: patient.healthId,
+        bloodGroup: patient.bloodGroup || '',
+        dateOfBirth: patient.dateOfBirth || null,
+        emergencyContact: patient.emergencyContact || null,
+        allergies: patient.allergies || [],
+        chronicConditions: patient.chronicConditions || [],
+        lastUpdated: patient.healthCardLastUpdated || patient.updatedAt,
+        phone: patient.phone || '',
+      },
+    });
+  } catch (error) {
+    console.error('getHealthCardData error:', error);
+    return res.status(500).json({ message: 'Server error fetching health card data.' });
+  }
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// @route   PUT /api/patient/health-card
+// @desc    Update patient health card data
+// @access  Private (patient only)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const updateHealthCardData = async (req, res) => {
+  try {
+    const { bloodGroup, dateOfBirth, emergencyContact, allergies, chronicConditions } = req.body;
+
+    const patient = await User.findById(req.user._id);
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient not found.' });
+    }
+
+    // Update fields
+    if (bloodGroup !== undefined) patient.bloodGroup = bloodGroup;
+    if (dateOfBirth !== undefined) patient.dateOfBirth = dateOfBirth ? new Date(dateOfBirth) : null;
+    if (emergencyContact !== undefined) patient.emergencyContact = emergencyContact;
+    if (allergies !== undefined) patient.allergies = allergies;
+    if (chronicConditions !== undefined) patient.chronicConditions = chronicConditions;
+
+    patient.healthCardLastUpdated = new Date();
+    await patient.save({ validateBeforeSave: true });
+
+    return res.json({
+      message: 'Health card updated successfully.',
+      healthCard: {
+        name: patient.name,
+        healthId: patient.healthId,
+        bloodGroup: patient.bloodGroup || '',
+        dateOfBirth: patient.dateOfBirth || null,
+        emergencyContact: patient.emergencyContact || null,
+        allergies: patient.allergies || [],
+        chronicConditions: patient.chronicConditions || [],
+        lastUpdated: patient.healthCardLastUpdated,
+      },
+    });
+  } catch (error) {
+    console.error('updateHealthCardData error:', error);
+    return res.status(500).json({ message: 'Server error updating health card.' });
+  }
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// @route   GET /api/patient/sms-preferences
+// @desc    Get patient SMS notification preferences
+// @access  Private (patient only)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const getSmsPreferences = async (req, res) => {
+  try {
+    const patient = await User.findById(req.user._id).select('phone smsPreferences');
+
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient not found.' });
+    }
+
+    return res.json({
+      phone: patient.phone || '',
+      smsPreferences: patient.smsPreferences || {
+        smsEnabled: true,
+        phoneVerified: false,
+        criticalAlerts: true,
+        reportUpload: true,
+        followUpReminders: true,
+        insuranceUpdates: true,
+      },
+    });
+  } catch (error) {
+    console.error('getSmsPreferences error:', error);
+    return res.status(500).json({ message: 'Server error fetching SMS preferences.' });
+  }
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// @route   PUT /api/patient/sms-preferences
+// @desc    Update patient SMS notification preferences
+// @access  Private (patient only)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const updateSmsPreferences = async (req, res) => {
+  try {
+    const { smsEnabled, criticalAlerts, reportUpload, followUpReminders, insuranceUpdates } = req.body;
+
+    const patient = await User.findById(req.user._id);
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient not found.' });
+    }
+
+    // Initialize smsPreferences if not exists
+    if (!patient.smsPreferences) {
+      patient.smsPreferences = {};
+    }
+
+    // Update preferences
+    if (smsEnabled !== undefined) patient.smsPreferences.smsEnabled = smsEnabled;
+    if (criticalAlerts !== undefined) patient.smsPreferences.criticalAlerts = criticalAlerts;
+    if (reportUpload !== undefined) patient.smsPreferences.reportUpload = reportUpload;
+    if (followUpReminders !== undefined) patient.smsPreferences.followUpReminders = followUpReminders;
+    if (insuranceUpdates !== undefined) patient.smsPreferences.insuranceUpdates = insuranceUpdates;
+
+    await patient.save({ validateBeforeSave: true });
+
+    return res.json({
+      message: 'SMS preferences updated successfully.',
+      smsPreferences: patient.smsPreferences,
+    });
+  } catch (error) {
+    console.error('updateSmsPreferences error:', error);
+    return res.status(500).json({ message: 'Server error updating SMS preferences.' });
+  }
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// @route   POST /api/patient/verify-phone
+// @desc    Send OTP to verify phone number
+// @access  Private (patient only)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const sendPhoneVerificationOTP = async (req, res) => {
+  try {
+    const { phone } = req.body;
+
+    if (!phone || !/^[6-9]\d{9}$/.test(phone)) {
+      return res.status(400).json({ message: 'Please provide a valid 10-digit Indian mobile number.' });
+    }
+
+    const patient = await User.findById(req.user._id);
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient not found.' });
+    }
+
+    // Generate 6-digit OTP
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // Store OTP in user record (use existing otp fields)
+    patient.otp = otp;
+    patient.otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+    patient.phone = phone; // Update phone number
+    await patient.save({ validateBeforeSave: false });
+
+    // Send OTP via SMS
+    const smsResult = await sendOTPSMS(phone, otp);
+
+    if (smsResult.success) {
+      return res.json({ message: 'OTP sent to your phone number.' });
+    } else {
+      return res.status(500).json({ message: 'Failed to send OTP. Please try again.' });
+    }
+  } catch (error) {
+    console.error('sendPhoneVerificationOTP error:', error);
+    return res.status(500).json({ message: 'Server error sending OTP.' });
+  }
+};
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// @route   POST /api/patient/verify-phone-otp
+// @desc    Verify phone OTP
+// @access  Private (patient only)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const verifyPhoneOTP = async (req, res) => {
+  try {
+    const { otp } = req.body;
+
+    if (!otp) {
+      return res.status(400).json({ message: 'OTP is required.' });
+    }
+
+    const patient = await User.findById(req.user._id).select('+otp +otpExpiry');
+    if (!patient) {
+      return res.status(404).json({ message: 'Patient not found.' });
+    }
+
+    if (!patient.otp) {
+      return res.status(400).json({ message: 'No OTP found. Please request a new one.' });
+    }
+
+    if (!patient.otpExpiry || new Date() > patient.otpExpiry) {
+      return res.status(400).json({ message: 'OTP has expired. Please request a new one.' });
+    }
+
+    if (patient.otp !== otp.toString().trim()) {
+      return res.status(400).json({ message: 'Invalid OTP. Please try again.' });
+    }
+
+    // Mark phone as verified
+    if (!patient.smsPreferences) {
+      patient.smsPreferences = {};
+    }
+    patient.smsPreferences.phoneVerified = true;
+    patient.otp = undefined;
+    patient.otpExpiry = undefined;
+    await patient.save({ validateBeforeSave: false });
+
+    return res.json({ message: 'Phone number verified successfully!' });
+  } catch (error) {
+    console.error('verifyPhoneOTP error:', error);
+    return res.status(500).json({ message: 'Server error verifying OTP.' });
+  }
+};
+
 module.exports = {
   getDashboardStats,
   getLabReports,
@@ -216,4 +449,10 @@ module.exports = {
   revokeAccess,
   approveAccessRequest,
   rejectAccessRequest,
+  getHealthCardData,
+  updateHealthCardData,
+  getSmsPreferences,
+  updateSmsPreferences,
+  sendPhoneVerificationOTP,
+  verifyPhoneOTP,
 };

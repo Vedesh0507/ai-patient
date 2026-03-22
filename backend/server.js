@@ -23,6 +23,7 @@ app.use('/api/reports', require('./routes/reportsRoutes'));
 app.use('/api/ai', require('./routes/aiRoutes'));
 app.use('/api/doctor', require('./routes/doctorRoutes'));
 app.use('/api/insurance', require('./routes/insuranceRoutes'));
+app.use('/api/rural', require('./routes/ruralRoutes'));
 
 // ─── Health Check ─────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {

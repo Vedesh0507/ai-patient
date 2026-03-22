@@ -12,6 +12,8 @@ import {
   X,
   HeartPulse,
   LogOut,
+  CreditCard,
+  MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import DashboardHome from '../components/patient/DashboardHome';
@@ -21,24 +23,30 @@ import AIAnalysisSection from '../components/patient/AIAnalysisSection';
 import DoctorAccessSection from '../components/patient/DoctorAccessSection';
 import InsuranceSharingSection from '../components/patient/InsuranceSharingSection';
 import ProfileSection from '../components/patient/ProfileSection';
+import HealthCardSection from '../components/patient/HealthCardSection';
+import SMSSettingsSection from '../components/patient/SMSSettingsSection';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'health-id', label: 'My Health ID & QR', icon: QrCode },
+  { id: 'health-card', label: 'Rural Health Card', icon: CreditCard },
   { id: 'reports', label: 'Lab Reports', icon: FileText },
   { id: 'ai-analysis', label: 'AI Health Analysis', icon: Brain },
   { id: 'doctor-access', label: 'Doctor Access', icon: UserCheck },
   { id: 'insurance', label: 'Insurance Sharing', icon: Shield },
+  { id: 'sms-settings', label: 'SMS Notifications', icon: MessageSquare },
   { id: 'profile', label: 'Profile', icon: User },
 ];
 
 const SECTION_MAP = {
   home: DashboardHome,
   'health-id': HealthIdSection,
+  'health-card': HealthCardSection,
   reports: LabReportsSection,
   'ai-analysis': AIAnalysisSection,
   'doctor-access': DoctorAccessSection,
   insurance: InsuranceSharingSection,
+  'sms-settings': SMSSettingsSection,
   profile: ProfileSection,
 };
 

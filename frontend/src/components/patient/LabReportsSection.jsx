@@ -169,7 +169,7 @@ function ReportCard({ report, onViewDetails }) {
             <Eye className="h-3.5 w-3.5" />
             View Details
           </button>
-          {report.pdfUrl && (
+          {report.pdfUrl && !report.pdfUrl.startsWith('uploaded://') ? (
             <a
               href={report.pdfUrl}
               target="_blank"
@@ -179,7 +179,12 @@ function ReportCard({ report, onViewDetails }) {
               <Download className="h-3.5 w-3.5" />
               PDF
             </a>
-          )}
+          ) : report.pdfUrl ? (
+            <span className="flex items-center gap-1.5 rounded-lg border border-slate-700/40 bg-slate-800/20 px-3 py-2 text-xs text-slate-500">
+              <Download className="h-3.5 w-3.5" />
+              PDF Not Available
+            </span>
+          ) : null}
         </div>
       </div>
     </div>

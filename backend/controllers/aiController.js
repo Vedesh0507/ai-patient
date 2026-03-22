@@ -5,9 +5,10 @@ const LabReport = require('../models/LabReport');
 let anthropic;
 function getClient() {
   if (!anthropic) {
-    const key = process.env.ANTHROPIC_API_KEY;
-    if (!key || key === 'your_anthropic_api_key_here') {
-      throw new Error('ANTHROPIC_API_KEY is not configured in .env');
+    // Use CLAUDE_API_KEY to avoid VSCode API interception
+    const key = process.env.CLAUDE_API_KEY || process.env.ANTHROPIC_API_KEY;
+    if (!key || key === 'your_anthropic_api_key_here' || key.startsWith('vscode-lm-')) {
+      throw new Error('CLAUDE_API_KEY is not configured in .env');
     }
     anthropic = new Anthropic({ apiKey: key });
   }
@@ -281,7 +282,7 @@ exports.analyzeReport = async (req, res) => {
       } catch { /* ignore */ }
     }
 
-    const status = err.message?.includes('ANTHROPIC_API_KEY') ? 503 : 500;
+    const status = err.message?.includes('CLAUDE_API_KEY') || err.message?.includes('ANTHROPIC_API_KEY') ? 503 : 500;
     return res.status(status).json({ message: err.message || 'AI analysis failed.' });
   }
 };
@@ -387,7 +388,7 @@ exports.checkDrugInteraction = async (req, res) => {
     return res.json(result);
   } catch (err) {
     console.error('Drug interaction error:', err);
-    const status = err.message?.includes('ANTHROPIC_API_KEY') ? 503 : 500;
+    const status = err.message?.includes('CLAUDE_API_KEY') || err.message?.includes('ANTHROPIC_API_KEY') ? 503 : 500;
     return res.status(status).json({ message: err.message || 'Drug interaction check failed.' });
   }
 };
